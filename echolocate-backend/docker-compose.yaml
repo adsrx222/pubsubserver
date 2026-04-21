@@ -1,0 +1,32 @@
+services:
+  nats:
+    image: nats:alpine
+    container_name: nats
+    ports:
+      - "4222:4222"   # client connections
+      - "8222:8222"   # HTTP monitoring endpoint
+    command: ["--http_port", "8222"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chat-app
+    ports:
+      - "8080:8080"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - ADDR=:8080
+      - FIREBASE_SERVICE_ACCOUNT=/secrets/serviceAccount.json
+    volumes:
+      - ./serviceAccount.json:/secrets/serviceAccount.json:ro
+    depends_on:
+      nats:
+        condition: service_healthy
+    restart: unless-stopped
